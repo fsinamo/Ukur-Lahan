@@ -4,6 +4,55 @@ import { LandProject, MeasurementResult } from '../types';
 import { toDMS } from './geoMath';
 
 /**
+ * Sanitizes cloned document for html2canvas to prevent "unsupported color function oklch" errors
+ */
+function sanitizeDocForCanvas(
+  clonedDoc: Document,
+  originalElement: HTMLElement,
+  clonedTarget: HTMLElement
+) {
+  // 1. Replace oklch(...) in all <style> elements with fallback hex
+  const styles = clonedDoc.querySelectorAll('style');
+  styles.forEach((style) => {
+    if (style.textContent && style.textContent.includes('oklch')) {
+      style.textContent = style.textContent.replace(/oklch\([^)]+\)/gi, '#10b981');
+    }
+  });
+
+  // 2. Explicitly apply computed RGB styles from original elements onto cloned elements
+  const origList = [originalElement, ...Array.from(originalElement.querySelectorAll('*'))];
+  const cloneList = [clonedTarget, ...Array.from(clonedTarget.querySelectorAll('*'))];
+
+  const safeColor = (colorStr: string) => {
+    if (!colorStr || colorStr.includes('oklch')) return '#0f172a';
+    return colorStr;
+  };
+
+  for (let i = 0; i < Math.min(origList.length, cloneList.length); i++) {
+    const orig = origList[i] as HTMLElement;
+    const clone = cloneList[i] as HTMLElement;
+
+    if (orig && clone && orig.nodeType === Node.ELEMENT_NODE) {
+      try {
+        const computed = window.getComputedStyle(orig);
+
+        if (computed.backgroundColor && computed.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+          clone.style.backgroundColor = safeColor(computed.backgroundColor);
+        }
+        if (computed.color) {
+          clone.style.color = safeColor(computed.color);
+        }
+        if (computed.borderColor) {
+          clone.style.borderColor = safeColor(computed.borderColor);
+        }
+      } catch (e) {
+        // Skip elements where getComputedStyle fails
+      }
+    }
+  }
+}
+
+/**
  * Captures an HTML element as JPEG image download
  */
 export async function downloadAsJPEG(
@@ -15,13 +64,15 @@ export async function downloadAsJPEG(
     throw new Error(`Element #${elementId} tidak ditemukan.`);
   }
 
-  // Hide non-exportable overlays if any
   const canvas = await html2canvas(targetElement, {
     useCORS: true,
     allowTaint: true,
     scale: 2, // High resolution
     backgroundColor: '#0f172a',
     logging: false,
+    onclone: (clonedDoc, clonedTarget) => {
+      sanitizeDocForCanvas(clonedDoc, targetElement, clonedTarget);
+    },
   });
 
   const imgData = canvas.toDataURL('image/jpeg', 0.95);
@@ -51,6 +102,9 @@ export async function generatePDFReport(
         allowTaint: true,
         scale: 2,
         logging: false,
+        onclone: (clonedDoc, clonedTarget) => {
+          sanitizeDocForCanvas(clonedDoc, mapElement, clonedTarget);
+        },
       });
       mapImageUri = mapCanvas.toDataURL('image/png');
     } catch (err) {
