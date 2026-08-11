@@ -1,0 +1,6 @@
+{
+  "name": "Ukur Lahan",
+  "description": "Aplikasi PWA untuk mengukur luas lahan dan jarak dengan peta satelit Google Earth, titik batas yang dapat digeser, serta ekspor laporan JPEG & PDF.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
